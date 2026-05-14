@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Activity Sensing — Live Accelerometer</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap');
+
+  :root {
+    --bg:       #050810;
+    --panel:    #0b0e1a;
+    --border:   #1a1f3a;
+    --walk:     #00c8ff;
+    --run:      #ff6e32;
+    --climb:    #96ff50;
+    --sit:      #c850ff;
+    --text:     #c8cce8;
+    --dim:      #4a4f72;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+  }
+
+  /* ── HEADER ── */
+  header {
+    padding: 14px 20px 10px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    background: linear-gradient(180deg, #0a0d1c 0%, transparent 100%);
+  }
+  .brand { font-family: 'Orbitron', sans-serif; font-size: 13px; font-weight: 700; color: var(--walk); letter-spacing: 2px; }
+  .sub   { font-size: 10px; color: var(--dim); margin-top: 2px; }
+
+  .sensor-status {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 11px; padding: 6px 12px;
+    border: 1px solid var(--border); border-radius: 4px;
+  }
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--dim);
+    transition: background .3s;
+  }
+  .dot.live { background: var(--climb); box-shadow: 0 0 6px var(--climb); animation: pulse-dot 1s infinite; }
+  .dot.sim  { background: var(--run);   box-shadow: 0 0 6px var(--run); }
+  @keyframes pulse-dot { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+  /* ── GRANT BUTTON ── */
+  #grantWrap {
+    text-align: center;
+    padding: 16px 20px;
+    display: none;
+  }
+  .grant-btn {
+    font-family: 'Orbitron', sans-serif; font-size: 13px;
+    padding: 12px 28px; cursor: pointer;
+    background: transparent;
+    border: 2px solid var(--walk);
+    color: var(--walk);
+    border-radius: 4px;
+    letter-spacing: 2px;
+    transition: background .2s, color .2s;
+  }
+  .grant-btn:hover { background: var(--walk); color: #000; }
+
+  /* ── ACTIVITY TABS ── */
+  .act-tabs {
+    display: flex; gap: 6px; padding: 12px 16px;
+    flex-wrap: wrap;
+  }
+  .act-btn {
+    flex: 1; min-width: 110px;
+    font-family: 'Share Tech Mono', monospace; font-size: 12px;
+    padding: 9px 8px; cursor: pointer;
+    background: var(--panel);
+    border-radius: 3px;
+    border: 1px solid var(--border);
+    transition: border-color .2s, box-shadow .2s, color .2s;
+  }
+  .act-btn.active {
+    box-shadow: 0 0 12px currentColor;
+  }
+
+  /* ── CHARTS ── */
+  .charts { padding: 0 16px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+  .chart-box {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    position: relative;
+    height: 160px;
+  }
+  .chart-box canvas { display: block; width: 100%; height: 100%; }
+  .chart-label {
+    position: absolute; top: 6px; left: 10px;
+    font-size: 9px; color: var(--dim); pointer-events: none;
+    letter-spacing: 1px;
+  }
+  .chart-act {
+    position: absolute; top: 6px; right: 10px;
+    font-size: 9px; pointer-events: none; letter-spacing: 1px;
+  }
+
+  /* ── CARDS ── */
+  .cards {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    gap: 8px; padding: 10px 16px 14px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 10px 8px 8px;
+    text-align: center;
+  }
+  .card-title { font-size: 8px; color: var(--dim); letter-spacing: 1px; margin-bottom: 4px; }
+  .card-val   { font-family: 'Orbitron', sans-serif; font-size: 14px; font-weight: 700; }
+
+  /* ── EVAL SECTION ── */
+  .eval-wrap { padding: 0 16px 16px; display: none; }
+  .run-btn {
+    font-family: 'Orbitron', sans-serif; font-size: 11px;
+    width: 100%; padding: 11px;
+    background: #001c38; border: 1px solid var(--walk);
+    color: var(--walk); cursor: pointer; letter-spacing: 1px; border-radius: 3px;
+    transition: background .2s;
+  }
+  .run-btn:hover { background: #003060; }
+
+  .eval-results { margin-top: 10px; }
+  .stat-row { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+  .stat-card {
+    flex: 1; min-width: 100px;
+    background: var(--panel); border-radius: 4px; padding: 10px 8px;
+    text-align: center;
+  }
+  .stat-card-t { font-size: 8px; color: var(--dim); letter-spacing: 1px; margin-bottom: 3px; }
+  .stat-card-v { font-family: 'Orbitron', sans-serif; font-size: 20px; font-weight: 900; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  th { font-size: 10px; color: var(--walk); padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+  td { padding: 5px 8px; border-bottom: 1px solid var(--border); }
+  .correct td { background: rgba(150,255,80,.05); }
+  .wrong   td { background: rgba(255,80,80,.05); }
+
+  /* ── EXPLAIN ── */
+  .explain-wrap {
+    display: none; padding: 0 16px 16px;
+    font-size: 11px; line-height: 1.8; color: #9090b8;
+  }
+  .explain-wrap h3 { color: var(--walk); font-family: 'Orbitron', sans-serif; font-size: 11px; margin: 14px 0 4px; letter-spacing: 1px; }
+
+  /* ── MAIN TABS ── */
+  .main-tabs { display: flex; border-bottom: 1px solid var(--border); }
+  .main-tab {
+    padding: 10px 18px; font-size: 11px; cursor: pointer;
+    color: var(--dim); border-bottom: 2px solid transparent;
+    transition: color .2s, border-color .2s;
+    background: none; border-top: none; border-left: none; border-right: none;
+    font-family: 'Share Tech Mono', monospace;
+  }
+  .main-tab.active { color: var(--walk); border-bottom-color: var(--walk); }
+
+  .tab-content { display: none; flex: 1; flex-direction: column; }
+  .tab-content.active { display: flex; }
+
+  @media(max-width:480px){
+    .cards { grid-template-columns: repeat(2,1fr); }
+    .brand { font-size: 11px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="brand">⚡ ACTIVITY SENSING</div>
+    <div class="sub">FFT Classifier · BCS Assignment</div>
+  </div>
+  <div class="sensor-status">
+    <div class="dot" id="sensorDot"></div>
+    <span id="sensorTxt">Initialising…</span>
+  </div>
+</header>
+
+<div id="grantWrap">
+  <button class="grant-btn" id="grantBtn">📱 ENABLE ACCELEROMETER</button>
+</div>
+
+<div class="main-tabs">
+  <button class="main-tab active" data-tab="demo">⚡ Live Demo</button>
+  <button class="main-tab" data-tab="eval">📊 Evaluation</button>
+  <button class="main-tab" data-tab="explain">📖 How It Works</button>
+</div>
+
+<!-- DEMO TAB -->
+<div class="tab-content active" id="tab-demo">
+  <div class="act-tabs" id="actTabs"></div>
+
+  <div class="charts">
+    <div class="chart-box">
+      <div class="chart-label">TIME DOMAIN — accelerometer (m/s²)</div>
+      <div class="chart-act" id="timeAct">—</div>
+      <canvas id="timeCanvas"></canvas>
+    </div>
+    <div class="chart-box">
+      <div class="chart-label">FREQUENCY SPECTRUM — FFT (0–10 Hz)</div>
+      <div class="chart-act" id="freqAct">—</div>
+      <canvas id="freqCanvas"></canvas>
+    </div>
+  </div>
+
+  <div class="cards">
+    <div class="card">
+      <div class="card-title">PREDICTION</div>
+      <div class="card-val" id="cardPred" style="font-size:11px;padding-top:3px">Select activity</div>
+    </div>
+    <div class="card">
+      <div class="card-title">DOM. FREQ</div>
+      <div class="card-val" id="cardFreq" style="color:#ffc800">— Hz</div>
+    </div>
+    <div class="card">
+      <div class="card-title">ENERGY</div>
+      <div class="card-val" id="cardEnergy" style="color:#ff6e32">—</div>
+    </div>
+    <div class="card">
+      <div class="card-title">ENTROPY</div>
+      <div class="card-val" id="cardEntropy" style="color:#c850ff">—</div>
+    </div>
+  </div>
+</div>
+
+<!-- EVAL TAB -->
+<div class="tab-content" id="tab-eval">
+  <div class="eval-wrap" id="evalWrap" style="display:block; padding-top:14px;">
+    <button class="run-btn" id="runEvalBtn">▶ RUN FULL EVALUATION (Leave-One-Out k-NN k=3)</button>
+    <div class="eval-results" id="evalResults"></div>
+  </div>
+</div>
+
+<!-- EXPLAIN TAB -->
+<div class="tab-content" id="tab-explain">
+  <div class="explain-wrap" style="display:block; padding-top:10px;">
+    <h3>STEP 1 — ACCELEROMETER INPUT</h3>
+    <p>Your phone's accelerometer records vibration at ~50 Hz. Each activity has a natural rhythm:<br>
+    Walking ~2.0 Hz · Running ~3.0 Hz · Climbing ~1.3 Hz · Sitting ~0.1 Hz<br>
+    On desktop, the simulator generates these signals.</p>
+    <h3>STEP 2 — HANN WINDOW</h3>
+    <p>Reduces spectral leakage before FFT:<br><code>w(n) = 0.5 × (1 − cos(2πn/(N−1)))</code></p>
+    <h3>STEP 3 — FAST FOURIER TRANSFORM</h3>
+    <p>Converts time domain → frequency domain. Reveals dominant frequency peaks. O(N log N) Cooley-Tukey.</p>
+    <h3>STEP 4 — FEATURE EXTRACTION</h3>
+    <p>[0] Dominant frequency · [1] Spectral energy · [2] Spectral entropy · [3] Mean magnitude · [4] Spectral spread</p>
+    <h3>STEP 5 — k-NN CLASSIFIER (k=3)</h3>
+    <p>Euclidean distance in feature space. 3 nearest neighbours vote. Evaluated with Leave-One-Out cross-validation.</p>
+    <h3>LEARNING OUTCOMES</h3>
+    <p>✓ Periodic motion → distinct frequency peaks<br>
+    ✓ Windowing and FFT-based feature extraction<br>
+    ✓ k-NN classification for activity recognition</p>
+  </div>
+</div>
+
+<script>
+// ── CONSTANTS ────────────────────────────────────────────────────────
+const SAMPLE_RATE = 50;
+const WINDOW_SIZE = 128;
+const SCROLL_SIZE = 300;
+const FPS         = 30;
+
+const NAMES = ["Walking", "Running", "Climbing Stairs", "Sitting"];
+const FREQS = [[1.8,2.0,2.2],[2.8,3.0,3.2],[1.2,1.4,1.5],[0.05,0.1,0.08]];
+const AMPS  = [9.0, 14.0, 7.0, 0.5];
+const COLS  = ["#00c8ff","#ff6e32","#96ff50","#c850ff"];
+
+// ── STATE ─────────────────────────────────────────────────────────────
+let curAct     = 0;
+let timeOff    = 0;
+let scrollBuf  = new Float64Array(SCROLL_SIZE);
+let fftMag     = new Float64Array(WINDOW_SIZE / 2);
+let predicted  = "—";
+let classified = false;
+let frameCount = 0;
+
+let useLiveSensor = false;
+let liveAccel     = { x: 0, y: 0, z: 9.8 };   // metres/s²
+
+// ── DATASET ───────────────────────────────────────────────────────────
+const dsFeats  = [];
+const dsLabels = [];
+
+// ── CANVAS REFS ───────────────────────────────────────────────────────
+const timeCanvas = document.getElementById("timeCanvas");
+const freqCanvas = document.getElementById("freqCanvas");
+const timeCtx    = timeCanvas.getContext("2d");
+const freqCtx    = freqCanvas.getContext("2d");
+
+// ── HELPERS ───────────────────────────────────────────────────────────
+function resize() {
+  [timeCanvas, freqCanvas].forEach(c => {
+    c.width  = c.parentElement.clientWidth  * devicePixelRatio;
+    c.height = c.parentElement.clientHeight * devicePixelRatio;
+  });
+}
+window.addEventListener("resize", resize);
+resize();
+
+// ── ACTIVITY BUTTONS ─────────────────────────────────────────────────
+const actTabs = document.getElementById("actTabs");
+NAMES.forEach((name, i) => {
+  const b = document.createElement("button");
+  b.className   = "act-btn" + (i === 0 ? " active" : "");
+  b.textContent = name;
+  b.style.color       = COLS[i];
+  b.style.borderColor = i === 0 ? COLS[i] : "";
+  b.addEventListener("click", () => switchAct(i));
+  actTabs.appendChild(b);
+});
+
+function switchAct(idx) {
+  curAct     = idx;
+  classified = true;
+
+  // If live sensor not active, reset scroll so new activity shows clearly
+  if (!useLiveSensor) scrollBuf.fill(0);
+
+  document.querySelectorAll(".act-btn").forEach((b, i) => {
+    b.classList.toggle("active", i === idx);
+    b.style.borderColor = i === idx ? COLS[i] : "";
+    b.style.boxShadow   = i === idx ? `0 0 10px ${COLS[i]}` : "";
+  });
+  document.getElementById("timeAct").textContent = NAMES[idx].toUpperCase();
+  document.getElementById("timeAct").style.color  = COLS[idx];
+  document.getElementById("freqAct").textContent  = NAMES[idx].toUpperCase();
+  document.getElementById("freqAct").style.color  = COLS[idx];
+  setCard("cardPred", "Analysing…", COLS[idx]);
+}
+
+// ── SENSOR SETUP ─────────────────────────────────────────────────────
+function setupSensor() {
+  const dot = document.getElementById("sensorDot");
+  const txt = document.getElementById("sensorTxt");
+  const gw  = document.getElementById("grantWrap");
+
+  if (window.DeviceMotionEvent) {
+    // iOS 13+ needs permission
+    if (typeof DeviceMotionEvent.requestPermission === "function") {
+      gw.style.display = "block";
+      document.getElementById("grantBtn").addEventListener("click", () => {
+        DeviceMotionEvent.requestPermission().then(state => {
+          if (state === "granted") {
+            gw.style.display = "none";
+            attachMotion(dot, txt);
+          }
+        }).catch(() => fallbackSimulation(dot, txt));
+      });
+    } else {
+      attachMotion(dot, txt);
+    }
+  } else {
+    fallbackSimulation(dot, txt);
+  }
+}
+
+function attachMotion(dot, txt) {
+  window.addEventListener("devicemotion", e => {
+    const a = e.accelerationIncludingGravity || e.acceleration;
+    if (!a) return;
+    liveAccel.x = a.x || 0;
+    liveAccel.y = a.y || 0;
+    liveAccel.z = a.z || 9.8;
+    if (!useLiveSensor) {
+      useLiveSensor = true;
+      dot.className = "dot live";
+      txt.textContent = "LIVE SENSOR";
+    }
+  });
+  // Wait 600 ms; if no event fires, fall back
+  setTimeout(() => {
+    if (!useLiveSensor) fallbackSimulation(dot, txt);
+  }, 600);
+}
+
+function fallbackSimulation(dot, txt) {
+  useLiveSensor = false;
+  dot.className = "dot sim";
+  txt.textContent = "SIMULATED";
+}
+
+// ── LIVE SAMPLE ───────────────────────────────────────────────────────
+function liveSample(t) {
+  if (useLiveSensor) {
+    // Magnitude of acceleration vector
+    const mag = Math.sqrt(liveAccel.x**2 + liveAccel.y**2 + liveAccel.z**2);
+    return mag;
+  }
+  const fs = FREQS[curAct], amp = AMPS[curAct];
+  let v = 0;
+  for (let i = 0; i < fs.length; i++)
+    v += amp * Math.sin(2 * Math.PI * fs[i] * t + i * 0.4);
+  v += (Math.sin(t * 37.3) * 0.3 + Math.sin(t * 91.7) * 0.15) * amp * 0.08;
+  return v + 9.8;
+}
+
+// ── SIGNAL UTILS ──────────────────────────────────────────────────────
+function genSig(freqs, amp) {
+  const s = new Float64Array(WINDOW_SIZE);
+  for (let i = 0; i < WINDOW_SIZE; i++) {
+    const t = i / SAMPLE_RATE;
+    let v = 0;
+    for (const f of freqs) v += amp * Math.sin(2 * Math.PI * f * t + Math.random() * 2 * Math.PI);
+    s[i] = v + (Math.random() - 0.5) * amp * 0.2 + 9.8;
+  }
+  return s;
+}
+
+function hannWindow(sig) {
+  const n = sig.length, o = new Float64Array(n);
+  for (let i = 0; i < n; i++) o[i] = sig[i] * 0.5 * (1 - Math.cos(2 * Math.PI * i / (n - 1)));
+  return o;
+}
+
+function fft(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; (j & bit) !== 0; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) {
+      [re[i], re[j]] = [re[j], re[i]];
+      [im[i], im[j]] = [im[j], im[i]];
+    }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = -2 * Math.PI / len, wR = Math.cos(ang), wI = Math.sin(ang);
+    for (let i = 0; i < n; i += len) {
+      let cR = 1, cI = 0;
+      for (let j = 0; j < len / 2; j++) {
+        const uR=re[i+j],uI=im[i+j],vR=re[i+j+len/2],vI=im[i+j+len/2];
+        const tR=vR*cR-vI*cI, tI=vR*cI+vI*cR;
+        re[i+j]=uR+tR; im[i+j]=uI+tI;
+        re[i+j+len/2]=uR-tR; im[i+j+len/2]=uI-tI;
+        const nc=cR*wR-cI*wI; cI=cR*wI+cI*wR; cR=nc;
+      }
+    }
+  }
+}
+
+function magnitudeSpectrum(sig) {
+  const n = sig.length;
+  const re = Float64Array.from(sig), im = new Float64Array(n);
+  fft(re, im);
+  const mag = new Float64Array(n / 2);
+  for (let i = 0; i < n / 2; i++) mag[i] = Math.sqrt(re[i]**2 + im[i]**2) / n;
+  return mag;
+}
+
+function extractFeatures(sig) {
+  const mag = magnitudeSpectrum(hannWindow(sig));
+  const fR  = SAMPLE_RATE / WINDOW_SIZE;
+  const n   = mag.length;
+  let pk = 1, pm = 0;
+  for (let i = 1; i < n; i++) if (mag[i] > pm) { pm = mag[i]; pk = i; }
+  const df = pk * fR;
+  let e = 0, tot = 0;
+  for (const m of mag) { e += m * m; tot += m; }
+  let ent = 0;
+  for (const m of mag) { const p = m / (tot + 1e-10); if (p > 0) ent -= p * Math.log(p); }
+  const mn = tot / n;
+  let sp = 0;
+  for (let i = 0; i < n; i++) sp += mag[i] * (i * fR - df) ** 2;
+  return [df, e, ent, mn, Math.sqrt(sp / (tot + 1e-10))];
+}
+
+function knn(q, excl) {
+  const dists = [];
+  for (let i = 0; i < dsFeats.length; i++) {
+    if (i === excl) continue;
+    const f = dsFeats[i];
+    let d = 0;
+    for (let j = 0; j < q.length; j++) d += (q[j] - f[j]) ** 2;
+    dists.push([Math.sqrt(d), i]);
+  }
+  dists.sort((a, b) => a[0] - b[0]);
+  const votes = {};
+  for (let i = 0; i < Math.min(3, dists.length); i++) {
+    const lbl = dsLabels[dists[i][1]];
+    votes[lbl] = (votes[lbl] || 0) + 1;
+  }
+  return Object.entries(votes).sort((a, b) => b[1] - a[1])[0][0];
+}
+
+// ── BUILD DATASET ─────────────────────────────────────────────────────
+function buildDataset() {
+  for (let a = 0; a < NAMES.length; a++) {
+    for (let w = 0; w < 8; w++) {
+      dsFeats.push(extractFeatures(genSig(FREQS[a], AMPS[a])));
+      dsLabels.push(NAMES[a]);
+    }
+  }
+}
+
+// ── DRAW TIME ─────────────────────────────────────────────────────────
+function drawTime() {
+  const c = timeCanvas, g = timeCtx;
+  const W = c.width, H = c.height;
+  const pL=56, pR=12, pT=28, pB=28;
+  const pw = W-pL-pR, ph = H-pT-pB;
+  const col = COLS[curAct];
+
+  g.clearRect(0, 0, W, H);
+
+  // Grid
+  g.strokeStyle = "#12152a"; g.lineWidth = 0.8;
+  for (let i = 0; i <= 4; i++) { const y=pT+ph*i/4; g.beginPath(); g.moveTo(pL,y); g.lineTo(pL+pw,y); g.stroke(); }
+  for (let i = 0; i <= 8; i++) { const x=pL+pw*i/8; g.beginPath(); g.moveTo(x,pT); g.lineTo(x,pT+ph); g.stroke(); }
+
+  // Axes
+  g.strokeStyle = "#2a2f5a"; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(pL,pT); g.lineTo(pL,pT+ph); g.stroke();
+  g.beginPath(); g.moveTo(pL,pT+ph); g.lineTo(pL+pw,pT+ph); g.stroke();
+
+  // Find range
+  let mn = Infinity, mx = -Infinity;
+  for (const v of scrollBuf) { if (v < mn) mn=v; if (v > mx) mx=v; }
+  const range = (mx - mn) || 1;
+
+  // Glow layers
+  const layers = [{a:0.07,s:7},{a:0.18,s:3},{a:1,s:1.6}];
+  const r=parseInt(col.slice(1,3),16), gr=parseInt(col.slice(3,5),16), b2=parseInt(col.slice(5,7),16);
+  for (const {a,s} of layers) {
+    g.strokeStyle = `rgba(${r},${gr},${b2},${a})`;
+    g.lineWidth = s; g.lineCap = "round"; g.lineJoin = "round";
+    g.beginPath();
+    for (let i = 0; i < scrollBuf.length; i++) {
+      const x = pL + i/(scrollBuf.length-1)*pw;
+      const y = pT + ph - (scrollBuf[i]-mn)/range*ph;
+      i===0 ? g.moveTo(x,y) : g.lineTo(x,y);
+    }
+    g.stroke();
+  }
+
+  // Cursor
+  g.strokeStyle = "rgba(255,255,255,0.3)"; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(pL+pw-1,pT); g.lineTo(pL+pw-1,pT+ph); g.stroke();
+
+  // Y labels
+  g.fillStyle="#50508a"; g.font=`${9*devicePixelRatio}px 'Share Tech Mono',monospace`;
+  for (let i=0;i<=4;i++) {
+    const val = mx - (mx-mn)*i/4;
+    g.fillText(val.toFixed(0), 2, pT+ph*i/4+4);
+  }
+  // X labels
+  g.fillStyle="#50508a";
+  for (let i=0;i<=4;i++) {
+    const x=pL+pw*i/4;
+    g.fillText(`${(SCROLL_SIZE/SAMPLE_RATE*i/4).toFixed(1)}s`, x-12, pT+ph+18);
+  }
+}
+
+// ── DRAW FREQ ─────────────────────────────────────────────────────────
+function drawFreq() {
+  const c = freqCanvas, g = freqCtx;
+  const W = c.width, H = c.height;
+  const pL=12, pR=12, pT=28, pB=28;
+  const pw = W-pL-pR, ph = H-pT-pB;
+  const col = COLS[curAct];
+  const fR  = SAMPLE_RATE / WINDOW_SIZE;
+  const maxBin = Math.min(Math.floor(10.0/fR), fftMag.length);
+  const bw = pw / maxBin;
+
+  g.clearRect(0, 0, W, H);
+
+  // Grid
+  g.strokeStyle="#12152a"; g.lineWidth=0.8;
+  for(let i=0;i<=4;i++){const y=pT+ph*i/4;g.beginPath();g.moveTo(pL,y);g.lineTo(pL+pw,y);g.stroke();}
+
+  let mx = 0;
+  for (let i=1;i<maxBin;i++) if(fftMag[i]>mx) mx=fftMag[i];
+  if (!mx) mx=1;
+
+  const r=parseInt(col.slice(1,3),16), gr=parseInt(col.slice(3,5),16), b2=parseInt(col.slice(5,7),16);
+
+  for (let i=1;i<maxBin;i++) {
+    const norm = fftMag[i]/mx;
+    const bh   = Math.floor(norm*ph*0.92);
+    const x    = pL + i*bw, y = pT+ph-bh;
+
+    // Glow bg
+    g.fillStyle = `rgba(${r},${gr},${b2},0.07)`;
+    g.fillRect(x, pT, bw-1, ph);
+
+    // Bar gradient
+    const grd = g.createLinearGradient(x, y+bh, x, y);
+    grd.addColorStop(0, `rgba(${r},${gr},${b2},0.6)`);
+    grd.addColorStop(1, `rgba(${r},${gr},${b2},1)`);
+    g.fillStyle = grd;
+    g.fillRect(x, y, bw-1, bh);
+
+    // Cap
+    g.fillStyle="rgba(255,255,255,0.8)";
+    g.fillRect(x, y, bw-1, 2);
+  }
+
+  // Dominant freq marker
+  let dk=1, dm=0;
+  for(let i=1;i<maxBin;i++) if(fftMag[i]>dm){dm=fftMag[i];dk=i;}
+  const dx = pL + dk*bw + bw/2;
+  g.strokeStyle="rgba(255,255,100,0.8)"; g.lineWidth=1.5;
+  g.setLineDash([4,3]);
+  g.beginPath(); g.moveTo(dx,pT); g.lineTo(dx,pT+ph); g.stroke();
+  g.setLineDash([]);
+  g.fillStyle="#ffff64"; g.font=`${10*devicePixelRatio}px 'Share Tech Mono',monospace`;
+  g.fillText(`${(dk*fR).toFixed(1)} Hz`, dx+4, pT+14);
+
+  // Hz labels
+  g.fillStyle="#50508a"; g.font=`${9*devicePixelRatio}px 'Share Tech Mono',monospace`;
+  for(let hz=0;hz<=10;hz+=2){
+    const x=pL+(hz/fR)*bw;
+    if(x>pL+pw) break;
+    g.fillText(hz+"Hz", x-8, pT+ph+18);
+  }
+}
+
+// ── CARD HELPERS ──────────────────────────────────────────────────────
+function setCard(id, val, color) {
+  const el = document.getElementById(id);
+  el.textContent = val;
+  el.style.color = color;
+}
+
+function updateCards(feats) {
+  const ok = predicted === NAMES[curAct];
+  setCard("cardPred",    predicted + (ok?" ✓":" ✗"), ok ? "#96ff50" : "#ff5050");
+  setCard("cardFreq",    feats[0].toFixed(2)+" Hz",  "#ffc800");
+  setCard("cardEnergy",  feats[1].toFixed(1),         "#ff6e32");
+  setCard("cardEntropy", feats[2].toFixed(2),         "#c850ff");
+}
+
+// ── ANIMATION LOOP ────────────────────────────────────────────────────
+function loop() {
+  timeOff += 1/FPS;
+  frameCount++;
+
+  // Push sample
+  const sample = liveSample(timeOff);
+  scrollBuf.copyWithin(0, 1);
+  scrollBuf[SCROLL_SIZE-1] = sample;
+
+  // FFT every 15 frames
+  if (frameCount % 15 === 0) {
+    const win = scrollBuf.slice(SCROLL_SIZE - WINDOW_SIZE);
+    fftMag = magnitudeSpectrum(hannWindow(win));
+    if (classified) {
+      const feats = extractFeatures(win);
+      predicted = knn(feats, -1);
+      updateCards(feats);
+    }
+  }
+
+  if (document.getElementById("tab-demo").classList.contains("active")) {
+    drawTime();
+    drawFreq();
+  }
+  requestAnimationFrame(loop);
+}
+
+// ── EVALUATION ────────────────────────────────────────────────────────
+document.getElementById("runEvalBtn").addEventListener("click", runEval);
+
+function runEval() {
+  const rows = [];
+  let ok = 0;
+  for (let i = 0; i < dsFeats.length; i++) {
+    const pred = knn(dsFeats[i], i);
+    const correct = pred === dsLabels[i];
+    if (correct) ok++;
+    rows.push({ num: i+1, truth: dsLabels[i], pred, correct });
+  }
+  const acc = ok * 100 / dsFeats.length;
+  const el  = document.getElementById("evalResults");
+  el.innerHTML = `
+    <div class="stat-row">
+      <div class="stat-card"><div class="stat-card-t">ACCURACY</div><div class="stat-card-v" style="color:#96ff50">${acc.toFixed(0)}%</div></div>
+      <div class="stat-card"><div class="stat-card-t">CORRECT</div><div class="stat-card-v" style="color:#00c8ff">${ok}/${dsFeats.length}</div></div>
+      <div class="stat-card"><div class="stat-card-t">CLASSIFIER</div><div class="stat-card-v" style="color:#c850ff;font-size:13px">k-NN k=3</div></div>
+      <div class="stat-card"><div class="stat-card-t">EVAL</div><div class="stat-card-v" style="color:#ffb400;font-size:11px">Leave-One-Out</div></div>
+    </div>
+    <table>
+      <tr><th>#</th><th>True Label</th><th>Predicted</th><th>Result</th></tr>
+      ${rows.map(r=>`<tr class="${r.correct?'correct':'wrong'}">
+        <td>${r.num}</td><td>${r.truth}</td><td>${r.pred}</td>
+        <td style="color:${r.correct?'#96ff50':'#ff5050'}">${r.correct?'✓':'✗'}</td>
+      </tr>`).join('')}
+    </table>`;
+}
+
+// ── MAIN TABS ─────────────────────────────────────────────────────────
+document.querySelectorAll(".main-tab").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".main-tab").forEach(b=>b.classList.remove("active"));
+    document.querySelectorAll(".tab-content").forEach(t=>t.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById("tab-"+btn.dataset.tab).classList.add("active");
+    resize();
+  });
+});
+
+// ── INIT ──────────────────────────────────────────────────────────────
+buildDataset();
+setupSensor();
+// Default to walking
+switchAct(0);
+loop();
+</script>
+</body>
+</html>
